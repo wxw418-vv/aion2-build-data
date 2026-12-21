@@ -1,0 +1,35 @@
+name: Sync Questlog Fighter builds
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 20 * * *'
+  push:
+    paths: ['.github/workflows/fighter.yml']
+    branches: [main]
+permissions:
+  contents: write
+concurrency: fighter-sync
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download current data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download -D base -p manifest.json -p catalog.json.gz -p assets.zip
+      - name: Collect and verify public builds
+        run: |
+          node collect.cjs
+          node extra.cjs
+          node merge.cjs
+      - name: Publish complete snapshot
+        if: hashFiles('release/manifest.json') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(jq -r .tag release/manifest.json)
+          gh release create "$tag" release/manifest.json release/catalog.json.gz release/assets.zip --title "AION 2 data $tag" --notes "Updated public Fighter character and skill builds from Questlog. Other classes retained." --latest
